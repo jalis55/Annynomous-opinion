@@ -1,5 +1,4 @@
-from contextlib import nullcontext
-from unittest.mock import AsyncMock, Mock, patch
+from unittest.mock import AsyncMock, patch
 from urllib.parse import urlsplit
 from uuid import uuid4
 
@@ -61,18 +60,24 @@ class PublishingTests(TestCase):
         layer.group_send.assert_awaited_once()
 
     @patch("api.throttles.time", return_value=120)
-    @patch("api.views.post_queue")
-    def test_post_is_queued_not_published_and_shares_throttle_budget(self, queue, clock):
+    @patch("api.views.check_content", return_value={"accepted": 1})
+    def test_post_is_published_and_shares_throttle_budget(self, checker, clock):
         for _ in range(11):
-            self.assertEqual(
-                self.client.post("/api/posts/", {"post_content": "A queued opinion."}, format="json").status_code,
-                202,
-            )
+            response = self.client.post("/api/posts/", {"post_content": "An approved opinion."}, format="json")
+            self.assertEqual(response.status_code, 201)
+            self.assertEqual(response.json()["status"], "published")
         self.assertEqual(self.submit_comment("   ").status_code, 400)
         response = self.submit_comment()
         self.assertEqual(response.status_code, 429)
         self.assertIn("Retry-After", response)
-        self.assertEqual(queue.return_value.enqueue.call_count, 11)
+        self.assertEqual(checker.call_count, 11)
+        self.assertEqual(Post.objects.count(), 12)
+
+    @patch("api.views.check_content", side_effect=[{"accepted": 0}, None])
+    def test_rejected_and_unavailable_opinions_are_not_published(self, checker):
+        for expected in (422, 503):
+            response = self.client.post("/api/posts/", {"post_content": "An opinion."}, format="json")
+            self.assertEqual(response.status_code, expected)
         self.assertEqual(Post.objects.count(), 1)
 
     def test_comment_pages_are_bounded_and_keep_parent_ids(self):
@@ -92,22 +97,23 @@ class PublishingTests(TestCase):
         second = self.client.get(next_url.path + "?" + next_url.query).json()
         self.assertEqual([item["id"] for item in second["results"]], [root.pk])
 
-    @patch("api.views.post_queue")
-    @patch("api.views.fetch_submission_job")
-    def test_submission_retry_reuses_the_job(self, fetch_job, queue):
-        queue = queue.return_value
-        queue.connection.lock.return_value = nullcontext()
-        fetch_job.side_effect = [None, Mock(args=("First opinion",)), Mock(args=("First opinion",))]
+    @patch("api.views.check_content", return_value={"accepted": 1})
+    def test_submission_retry_reuses_the_published_opinion(self, checker):
         submission_id = str(uuid4())
         payload = {"post_content": "First opinion", "submission_id": submission_id}
-        for _ in range(2):
-            response = self.client.post("/api/posts/", payload, format="json")
-            self.assertEqual(response.status_code, 202)
-            self.assertEqual(response.json()["submission_id"], submission_id)
+        first = self.client.post("/api/posts/", payload, format="json")
+        retry = self.client.post("/api/posts/", payload, format="json")
+        self.assertEqual(first.status_code, 201)
+        self.assertEqual(retry.status_code, 200)
+        self.assertEqual(first.json(), retry.json())
+        self.assertEqual(retry.json()["submission_id"], submission_id)
+        self.assertEqual(
+            self.client.get(f"/api/posts/submissions/{submission_id}/").json(), first.json(),
+        )
         payload["post_content"] = "Another opinion"
         self.assertEqual(self.client.post("/api/posts/", payload, format="json").status_code, 409)
-        queue.enqueue.assert_called_once()
-        self.assertEqual(queue.enqueue.call_args.kwargs["job_id"], submission_id)
+        checker.assert_called_once_with("First opinion")
+        self.assertEqual(Post.objects.count(), 2)
 
     @patch("api.signals.get_channel_layer")
     def test_delete_events_and_presence_exclude_removed_content(self, channel_layer):

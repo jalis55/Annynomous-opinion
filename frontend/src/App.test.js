@@ -134,8 +134,7 @@ test('reuses the submission ID when the first response is lost', async () => {
   Object.defineProperty(window, 'crypto', { value: { randomUUID }, configurable: true });
   api.post.mockRejectedValueOnce(new Error('Connection interrupted'));
   api.get.mockRejectedValueOnce({ response: { status: 404 } });
-  api.post.mockResolvedValueOnce({ data: { submission_id: submissionId } });
-  api.get.mockResolvedValueOnce({ data: { status: 'published', message: 'Published' } });
+  api.post.mockResolvedValueOnce({ data: { status: 'published', message: 'Published', submission_id: submissionId } });
 
   try {
     render(<CreatePost />);

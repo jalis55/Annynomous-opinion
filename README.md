@@ -1,6 +1,6 @@
 # 🕵️ Anonymous Opinion
 
-A real-time opinion-sharing platform where employees can share workplace stories without attaching a public profile. Posts are queued for AI moderation before publishing, and all new posts and replies appear instantly via WebSockets.
+A real-time opinion-sharing platform where employees can share workplace stories without attaching a public profile. Posts are checked by AI moderation before publishing. With shared Redis configured, new posts and replies are broadcast via WebSockets.
 
 ---
 
@@ -75,7 +75,7 @@ Anonymous-opinion/
 
 - Python 3.11+
 - Node.js 18+
-- Access to the configured Redis server
+- Redis is optional for local development
 
 ### 1. Clone the Repository
 
@@ -119,20 +119,9 @@ npm start
 
 > The frontend runs at **http://localhost:3000**
 
-### 4. Start the moderation worker
-
-In a separate terminal, activate the backend virtual environment and run:
-
-```bash
-cd backend
-python manage.py run_post_worker
-```
-
-Submitting a post returns immediately. The form shows that the review is pending, then displays the approval, rejection, or failure. Approved posts appear on the public wall.
-
 ### Redis and database settings
 
-The local backend defaults to SQLite and uses the Redis host configured in `backend/.env.example`. If your provider supplies a connection URL with a different port, TLS, or credentials, set `REDIS_URL` in `backend/.env` to that URL. Use `redis://127.0.0.1:6379/0` for a local Redis instance, or set `REDIS_URL=` to use an in-memory channel layer for WebSocket-only development. The moderation queue requires Redis.
+The local backend defaults to SQLite and uses the Redis host configured in `backend/.env.example`. If your provider supplies a connection URL with a different port, TLS, or credentials, set `REDIS_URL` in `backend/.env` to that URL. Use `redis://127.0.0.1:6379/0` for a local Redis instance, or set `REDIS_URL=` to use process-local caching and WebSockets. Set a shared Redis URL for cross-instance WebSocket delivery and shared submission limits.
 
 To use PostgreSQL, set `DATABASE_URL` to your provider's connection URL. Include any TLS options supplied by the provider. The individual `POSTGRES_*` settings are also supported when `DATABASE_URL` is unset.
 
@@ -142,7 +131,7 @@ Serve the React build and Django from the same public HTTPS origin. Route `/api/
 
 Set `DJANGO_DEBUG=0`, set a unique `DJANGO_SECRET_KEY`, and list the public hostname in `DJANGO_ALLOWED_HOSTS`. CORS is closed by default. Set `DJANGO_CORS_ALLOWED_ORIGINS` and `DJANGO_CSRF_TRUSTED_ORIGINS` only if you need trusted cross-origin access. If an isolated TLS-terminating proxy overwrites the relevant forwarding headers, set `DJANGO_TRUST_PROXY_HTTPS=1` and set `DJANGO_NUM_PROXIES` to the number of trusted proxies so submission throttling can identify clients accurately. Rotate any credentials previously used from the old settings before deployment.
 
-Provision PostgreSQL for production and set the same `DATABASE_URL` in the Django web service and moderation worker. Keep the URL in server-side environment variables. Run migrations against that database. Configure the same Redis service for both processes using `REDIS_URL`.
+Provision PostgreSQL for production and set `DATABASE_URL` in the Django web service. Keep the URL in server-side environment variables. Run migrations against that database. Set `GROQ_API_KEY` for moderation and `REDIS_URL` for shared caching and WebSocket delivery.
 
 ---
 
@@ -151,8 +140,8 @@ Provision PostgreSQL for production and set the same `DATABASE_URL` in the Djang
 | Method | Endpoint | Description |
 |--------|----------|-------------|
 | `GET` | `/api/posts/` | List up to 20 posts, with a cursor in `next` |
-| `POST` | `/api/posts/` | Queue a post for moderation and return a submission ID |
-| `GET` | `/api/posts/submissions/<uuid>/` | Check the moderation result |
+| `POST` | `/api/posts/` | Moderate and publish an opinion |
+| `GET` | `/api/posts/submissions/<uuid>/` | Look up a previously published submission |
 | `GET` | `/api/comments/<id>/` | Get comments for a post |
 | `POST` | `/api/comments/add/` | Moderate and add a comment or one-level reply |
 | `POST` | `/genai/post/checker/` | AI content moderation check |
@@ -183,7 +172,7 @@ GROQ_API_KEY=
 
 ## 🤖 AI Content Moderation
 
-The moderation worker checks posts before publishing them. Readers can report an opinion or comment from the public wall. Staff review Content Reports in Django admin and can remove the linked content. The comment write endpoint checks comments and replies before saving them. The preview endpoint is also available at `/genai/post/checker/`. The Groq LLM (`openai/gpt-oss-20b`) evaluates it against these rules:
+Django checks posts before publishing them. Readers can report an opinion or comment from the public wall. Staff review Content Reports in Django admin and can remove the linked content. The comment write endpoint checks comments and replies before saving them. The preview endpoint is also available at `/genai/post/checker/`. The Groq LLM (`openai/gpt-oss-20b`) evaluates it against these rules:
 
 | Rule | Description |
 |------|-------------|

@@ -101,18 +101,26 @@ const CreatePost = () => {
         const { data } = await api.post(
           '/api/posts/',
           { post_content: comment.trim(), submission_id: retryId },
-          { timeout: 12000 }
+          { timeout: 20000 }
         );
-        setSubmissionId(data.submission_id);
-        setNotice(null);
+        if (data.status === 'published') {
+          sessionStorage.removeItem(SUBMISSION_STORAGE_KEY);
+          setComment('');
+          setNotice(data);
+        } else if (data.status === 'pending' && data.submission_id) {
+          setSubmissionId(data.submission_id);
+          setNotice(null);
+        } else {
+          throw new Error('Unexpected submission response.');
+        }
       } catch (error) {
         const status = error.response?.status;
-        if (!status || status >= 500) {
+        if (!status || status === 502 || status === 504) {
           setSubmissionId(retryId);
           setNotice(null);
           return;
         }
-        if (status === 409) sessionStorage.removeItem(SUBMISSION_STORAGE_KEY);
+        if (status === 409 || status === 422) sessionStorage.removeItem(SUBMISSION_STORAGE_KEY);
         throw error;
       }
     } catch (error) {
@@ -173,7 +181,7 @@ const CreatePost = () => {
             type="submit"
             disabled={isSubmitting || Boolean(submissionId) || !comment.trim() || isOverLimit}
           >
-            {isSubmitting ? 'Submitting…' : 'Submit opinion'}
+            {isSubmitting ? 'Checking opinion…' : 'Submit opinion'}
           </button>
         </div>
       </form>
