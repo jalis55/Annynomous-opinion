@@ -2,8 +2,8 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import useWebSocket from 'react-use-websocket';
 import PostCard from './PostCard';
 import './Post.css';
-import api, { websocketUrl } from '../../api/axios';
-import { findRemoved, nextCursor, schedulePresenceCheck } from './contentSync';
+import { websocketUrl } from '../../api/axios';
+import { fetchContentPage, findRemoved, schedulePresenceCheck } from './contentSync';
 
 function mergePosts(existing, incoming) {
   const posts = new Map(existing.map(post => [post.id, post]));
@@ -53,19 +53,19 @@ export default function AllPosts() {
       let head = anchor;
       try {
         do {
-          const { data } = await api.get('/api/posts/', {
+          const { results, cursor: followingCursor } = await fetchContentPage('/api/posts/', {
             params: { cursor },
             signal: controller.signal,
           });
           if (controller.signal.aborted) return;
 
-          addPosts(data.results);
+          addPosts(results);
           if (!cursor) {
-            head = Math.max(anchor ?? 0, data.results[0]?.id ?? 0);
-            setNext(current => current === undefined ? nextCursor(data.next) : current);
+            head = Math.max(anchor ?? 0, results[0]?.id ?? 0);
+            setNext(current => current === undefined ? followingCursor : current);
           }
-          cursor = nextCursor(data.next);
-          if (anchor === null || data.results.some(post => post.id <= anchor)) break;
+          cursor = followingCursor;
+          if (anchor === null || results.some(post => post.id <= anchor)) break;
         } while (cursor && !controller.signal.aborted);
         const removed = await findRemoved('/api/posts/presence/', previousIds, controller.signal);
         if (!controller.signal.aborted) {
@@ -86,9 +86,9 @@ export default function AllPosts() {
   async function loadMore() {
     setLoadingMore(true);
     try {
-      const { data } = await api.get('/api/posts/', { params: { cursor: next } });
-      addPosts(data.results);
-      setNext(nextCursor(data.next));
+      const { results, cursor: followingCursor } = await fetchContentPage('/api/posts/', { params: { cursor: next } });
+      addPosts(results);
+      setNext(followingCursor);
       setError('');
     } catch {
       setError('Could not load more opinions. Please try again.');

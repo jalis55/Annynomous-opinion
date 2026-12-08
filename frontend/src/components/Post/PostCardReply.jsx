@@ -4,7 +4,7 @@ import useWebSocket from 'react-use-websocket';
 import api, { websocketUrl } from '../../api/axios';
 import './PostCardReply.css';
 import ReportContent from './ReportContent';
-import { findRemoved, nextCursor, schedulePresenceCheck } from './contentSync';
+import { fetchContentPage, findRemoved, schedulePresenceCheck } from './contentSync';
 
 function mergeComments(existing, incoming) {
     const comments = [...existing];
@@ -117,15 +117,15 @@ const PostCardReply = ({ id, img }) => {
             let head = anchor;
             try {
                 do {
-                    const { data } = await api.get(`/api/comments/${id}/`, { params: { cursor }, signal });
+                    const { results, cursor: followingCursor } = await fetchContentPage(`/api/comments/${id}/`, { params: { cursor }, signal });
                     if (signal.aborted) return;
-                    addComments(data.results);
+                    addComments(results);
                     if (!cursor) {
-                        head = Math.max(anchor ?? 0, data.results[0]?.id ?? 0);
-                        setNext(current => current === undefined ? nextCursor(data.next) : current);
+                        head = Math.max(anchor ?? 0, results[0]?.id ?? 0);
+                        setNext(current => current === undefined ? followingCursor : current);
                     }
-                    cursor = nextCursor(data.next);
-                    if (anchor === null || data.results.some(comment => comment.id <= anchor)) break;
+                    cursor = followingCursor;
+                    if (anchor === null || results.some(comment => comment.id <= anchor)) break;
                 } while (cursor);
                 const removed = await findRemoved(`/api/comments/${id}/presence/`, previousIds, signal);
                 if (signal.aborted) return;
@@ -146,9 +146,9 @@ const PostCardReply = ({ id, img }) => {
         setLoadingMore(true);
         setError(null);
         try {
-            const { data } = await api.get(`/api/comments/${id}/`, { params: { cursor: next } });
-            addComments(data.results);
-            setNext(nextCursor(data.next));
+            const { results, cursor: followingCursor } = await fetchContentPage(`/api/comments/${id}/`, { params: { cursor: next } });
+            addComments(results);
+            setNext(followingCursor);
         } catch {
             setError('Could not load more comments.');
         } finally {

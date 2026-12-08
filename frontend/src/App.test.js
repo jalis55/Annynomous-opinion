@@ -154,3 +154,10 @@ test('reuses the submission ID when the first response is lost', async () => {
     else delete window.crypto;
   }
 });
+
+test('shows an unavailable feed status when the host serves the app page instead of JSON', async () => {
+  api.get.mockResolvedValue({ data: '<!doctype html><title>UnSaid</title>' });
+  render(<AllPosts />);
+  expect(await screen.findByText('Could not refresh the public wall.')).toBeInTheDocument();
+  expect(screen.getByRole('heading', { name: 'Public Wall' })).toBeInTheDocument();
+});
