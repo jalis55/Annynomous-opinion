@@ -5,6 +5,8 @@ from pathlib import Path
 from django.core.exceptions import ImproperlyConfigured
 from django.core.management.utils import get_random_secret_key
 from dotenv import load_dotenv
+from psycopg2 import ProgrammingError
+from psycopg2.extensions import parse_dsn
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -89,7 +91,22 @@ DATABASES = {
         "NAME": BASE_DIR / "db.sqlite3",
     }
 }
-if postgres_db := os.getenv("POSTGRES_DB"):
+if database_url := os.getenv("DATABASE_URL"):
+    try:
+        connection = parse_dsn(database_url)
+    except ProgrammingError:
+        raise ImproperlyConfigured("DATABASE_URL must be a valid PostgreSQL connection URL.") from None
+
+    DATABASES["default"] = {
+        "ENGINE": "django.db.backends.postgresql",
+        "NAME": connection.pop("dbname", ""),
+        "USER": connection.pop("user", ""),
+        "PASSWORD": connection.pop("password", ""),
+        "HOST": connection.pop("host", ""),
+        "PORT": connection.pop("port", ""),
+        "OPTIONS": connection,
+    }
+elif postgres_db := os.getenv("POSTGRES_DB"):
     DATABASES["default"] = {
         "ENGINE": "django.db.backends.postgresql",
         "NAME": postgres_db,

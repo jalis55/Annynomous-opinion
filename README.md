@@ -134,7 +134,7 @@ Submitting a post returns immediately. The form shows that the review is pending
 
 The local backend defaults to SQLite and uses the Redis host configured in `backend/.env.example`. If your provider supplies a connection URL with a different port, TLS, or credentials, set `REDIS_URL` in `backend/.env` to that URL. Use `redis://127.0.0.1:6379/0` for a local Redis instance, or set `REDIS_URL=` to use an in-memory channel layer for WebSocket-only development. The moderation queue requires Redis.
 
-To use PostgreSQL, set `POSTGRES_DB`, `POSTGRES_USER`, and `POSTGRES_PASSWORD`. Set `POSTGRES_HOST` and `POSTGRES_PORT` if they differ from `localhost` and `5432`.
+To use PostgreSQL, set `DATABASE_URL` to your provider's connection URL. Include any TLS options supplied by the provider. The individual `POSTGRES_*` settings are also supported when `DATABASE_URL` is unset.
 
 ### Production deployment
 
@@ -142,7 +142,7 @@ Serve the React build and Django from the same public HTTPS origin. Route `/api/
 
 Set `DJANGO_DEBUG=0`, set a unique `DJANGO_SECRET_KEY`, and list the public hostname in `DJANGO_ALLOWED_HOSTS`. CORS is closed by default. Set `DJANGO_CORS_ALLOWED_ORIGINS` and `DJANGO_CSRF_TRUSTED_ORIGINS` only if you need trusted cross-origin access. If an isolated TLS-terminating proxy overwrites the relevant forwarding headers, set `DJANGO_TRUST_PROXY_HTTPS=1` and set `DJANGO_NUM_PROXIES` to the number of trusted proxies so submission throttling can identify clients accurately. Rotate any credentials previously used from the old settings before deployment.
 
-Provision PostgreSQL for production and configure its `POSTGRES_*` settings for the web and worker processes. Run migrations against that database. Configure the same Redis service for both processes using `REDIS_URL`.
+Provision PostgreSQL for production and set the same `DATABASE_URL` in the Django web service and moderation worker. Keep the URL in server-side environment variables. Run migrations against that database. Configure the same Redis service for both processes using `REDIS_URL`.
 
 ---
 
