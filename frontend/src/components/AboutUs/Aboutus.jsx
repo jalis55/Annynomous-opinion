@@ -4,7 +4,6 @@ import 'bootstrap/dist/css/bootstrap.min.css';
 import Karim from '../../images/Karim.jpeg';
 import Jalis from '../../images/Jalis.jpeg';
 import Zubaer from '../../images/Zubaer.jpeg';
-import Shakil from '../../images/Shakil.jpeg';
 import abir from '../../images/abir.jpeg';
 import rony from '../../images/Rony.jpg';
 
@@ -15,35 +14,24 @@ const Aboutus = () => {
       name: "Jalis Mahamud Tarif",
       role: "Backend Developer",
       image: Jalis,
-      social: { linkedin: "#", github: "#" }
     },
     {
       id: 2,
       name: "Rashed Khan Rony",
       role: "Senior Consultant",
       image: rony,
-      social: { linkedin: "#", twitter: "#" }
     },
     {
       id: 3,
       name: "Zubaer Ahmed",
       role: "Frontend Developer",
       image: Zubaer,
-      social: { linkedin: "#", behance: "#" }
     },
-    // {
-    //   id: 4,
-    //   name: "Sarah Williams Chowdhury",
-    //   role: "Backend Developer",
-    //   image: Shakil,
-    //   social: { linkedin: "#", github: "#" }
-    // },
     {
       id: 5,
       name: "Md Mahabubul Alam Abir",
       role: "Full Stack Developer",
       image: abir,
-      social: { linkedin: "#", stackoverflow: "#" }
     }
   ];
 
@@ -82,17 +70,6 @@ const Aboutus = () => {
                       <span className="skill-tag">Leadership</span>
                       <span className="skill-tag">Innovation</span>
                     </div>
-                    <div className="social-links">
-                      <a href="#" className="social-link">
-                        <i className="fab fa-linkedin"></i>
-                      </a>
-                      <a href="#" className="social-link">
-                        <i className="fab fa-twitter"></i>
-                      </a>
-                      <a href="#" className="social-link">
-                        <i className="fas fa-envelope"></i>
-                      </a>
-                    </div>
                   </div>
                 </div>
               </div>
@@ -114,35 +91,6 @@ const Aboutus = () => {
                 <div className="app-surface team-card">
                   <div className="card-img-container">
                     <img src={member.image} alt={member.name} className="team-img"/>
-                    <div className="card-overlay">
-                      <div className="social-links">
-                        {member.social.linkedin && (
-                          <a href={member.social.linkedin} className="social-link">
-                            <i className="fab fa-linkedin"></i>
-                          </a>
-                        )}
-                        {member.social.github && (
-                          <a href={member.social.github} className="social-link">
-                            <i className="fab fa-github"></i>
-                          </a>
-                        )}
-                        {member.social.twitter && (
-                          <a href={member.social.twitter} className="social-link">
-                            <i className="fab fa-twitter"></i>
-                          </a>
-                        )}
-                        {member.social.behance && (
-                          <a href={member.social.behance} className="social-link">
-                            <i className="fab fa-behance"></i>
-                          </a>
-                        )}
-                        {member.social.stackoverflow && (
-                          <a href={member.social.stackoverflow} className="social-link">
-                            <i className="fab fa-stack-overflow"></i>
-                          </a>
-                        )}
-                      </div>
-                    </div>
                   </div>
                   <div className="card-info">
                     <h5>{member.name}</h5>
