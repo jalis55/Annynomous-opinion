@@ -1,10 +1,12 @@
 import axios from 'axios';
 
-const api = axios.create({ timeout: 15000 });
+const backendOrigin = process.env.REACT_APP_BACKEND_ORIGIN;
+const api = axios.create({ baseURL: backendOrigin, timeout: 15000 });
 
 export function websocketUrl(path) {
-  const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-  return `${protocol}//${window.location.host}${path}`;
+  const url = new URL(path, backendOrigin || window.location.origin);
+  url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
+  return url.href;
 }
 
 export default api;
