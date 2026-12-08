@@ -49,42 +49,21 @@ const Aboutus = () => {
 
   return (
     <div className="aboutus-container">
-      {/* Hero Section */}
-      <section className="about-hero">
-        <div className="container">
-          <div className="hero-content">
-            <h1 className="about-title">Innovators Behind the Code</h1>
-            <p className="about-subtitle">
-              A passionate team of developers crafting digital excellence through innovation and collaboration
-            </p>
-            <div className="hero-stats">
-              <div className="stat-item">
-                <h3>5+</h3>
-                <p>Team Members</p>
-              </div>
-              <div className="stat-item">
-                <h3>50+</h3>
-                <p>Projects Completed</p>
-              </div>
-              <div className="stat-item">
-                <h3>3+</h3>
-                <p>Years Experience</p>
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
+      <header className="app-page-header">
+        <h1>About UnSaid</h1>
+        <p>Meet the team behind UnSaid.</p>
+      </header>
 
       {/* Team Leader Section */}
       <section className="team-leader-section">
-        <div className="container">
+        <div className="about-section-content">
           <div className="section-header">
             <h2>Technical Leadership</h2>
             <p>Guiding our vision with expertise and innovation</p>
           </div>
           <div className="row justify-content-center">
-            <div className="col-lg-10">
-              <div className="leader-card">
+            <div className="col-12">
+              <div className="app-surface leader-card">
                 <div className="leader-main">
                   <div className="leader-img-container">
                     <img src={Karim} alt="Md. Momtajul Karim" className="leader-img"/>
@@ -124,15 +103,15 @@ const Aboutus = () => {
 
       {/* Team Members Section */}
       <section className="team-members-section">
-        <div className="container">
+        <div className="about-section-content">
           <div className="section-header">
             <h2>Development Team</h2>
             <p>Meet the talented individuals behind our success</p>
           </div>
           <div className="row justify-content-center">
             {teamMembers.map(member => (
-              <div key={member.id} className="col-xl-3 col-lg-4 col-md-6 mb-4">
-                <div className="team-card">
+              <div key={member.id} className="col-sm-6 col-lg-4 mb-3">
+                <div className="app-surface team-card">
                   <div className="card-img-container">
                     <img src={member.image} alt={member.name} className="team-img"/>
                     <div className="card-overlay">
@@ -181,10 +160,10 @@ const Aboutus = () => {
 
       {/* Mission Section */}
       <section className="mission-section">
-        <div className="container">
-          <div className="mission-card">
+        <div className="about-section-content">
+          <div className="app-surface mission-card">
             <div className="row align-items-center">
-              <div className="col-lg-6">
+              <div className="col-12">
                 <div className="mission-content">
                   <h2>Our Mission & Vision</h2>
                   <p className="mission-text">
@@ -215,13 +194,6 @@ const Aboutus = () => {
                       </div>
                     </div>
                   </div>
-                </div>
-              </div>
-              <div className="col-lg-6">
-                <div className="mission-visual">
-                  <div className="floating-element el-1"></div>
-                  <div className="floating-element el-2"></div>
-                  <div className="floating-element el-3"></div>
                 </div>
               </div>
             </div>

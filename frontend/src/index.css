@@ -6,8 +6,6 @@ body {
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 
-  /* background: linear-gradient(135deg, #8b044c, #feb47b); */
-  color: white;
 }
 
 code {

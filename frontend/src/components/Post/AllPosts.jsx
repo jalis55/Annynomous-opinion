@@ -1,49 +1,122 @@
-
-
-import React, { useState, useEffect } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import useWebSocket from 'react-use-websocket';
-import Posts from './Posts';
+import PostCard from './PostCard';
 import './Post.css';
-import api from '../../api/axios';
+import api, { websocketUrl } from '../../api/axios';
+import { findRemoved, nextCursor, schedulePresenceCheck } from './contentSync';
 
-const WS_URL = 'ws://127.0.0.1:8000/ws/homepage/';
+function mergePosts(existing, incoming) {
+  const posts = new Map(existing.map(post => [post.id, post]));
+  incoming.forEach(post => posts.set(post.id, post));
+  return [...posts.values()].sort((a, b) => b.id - a.id);
+}
 
-const AllPosts = () => {
+export default function AllPosts() {
   const [posts, setPosts] = useState([]);
+  const [next, setNext] = useState();
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [error, setError] = useState('');
+  const [connectionCount, setConnectionCount] = useState(0);
+  const syncedHead = useRef(null);
+  const loadedIds = useRef([]);
+  const deleted = useRef(new Set());
+  loadedIds.current = posts.map(post => post.id);
 
-  // 1️⃣  REST fetch on first mount
-  useEffect(() => {
-    api.get('/api/posts/')
-      .then(res => {
-        const json = res.data;
-        setPosts(json?.results || json);
-      })
-      .catch(console.error);
+  const removePosts = useCallback((ids) => {
+    ids.forEach(id => deleted.current.add(id));
+    setPosts(current => current.filter(post => !deleted.current.has(post.id)));
   }, []);
 
-  // 2️⃣  Live WebSocket feed
-  const { lastMessage } = useWebSocket(WS_URL, { shouldReconnect: () => true });
+  const addPosts = useCallback((incoming) => {
+    setPosts(current => mergePosts(current, incoming.filter(post => !deleted.current.has(post.id))));
+  }, []);
+
+  useEffect(() => schedulePresenceCheck('/api/posts/presence/', loadedIds, removePosts), [removePosts]);
+
+  useWebSocket(websocketUrl('/ws/homepage/'), {
+    shouldReconnect: () => true,
+    onOpen: () => setConnectionCount(count => count + 1),
+    onMessage: ({ data }) => {
+      const post = JSON.parse(data);
+      if (post.deleted_id !== undefined) removePosts([post.deleted_id]);
+      else addPosts([post]);
+    },
+  });
 
   useEffect(() => {
-    if (lastMessage !== null) {
-      const newPost = JSON.parse(lastMessage.data);
-      setPosts(prev => [newPost, ...prev]);
+    const controller = new AbortController();
+    const anchor = syncedHead.current;
+    const previousIds = loadedIds.current;
+
+    async function refresh() {
+      let cursor;
+      let head = anchor;
+      try {
+        do {
+          const { data } = await api.get('/api/posts/', {
+            params: { cursor },
+            signal: controller.signal,
+          });
+          if (controller.signal.aborted) return;
+
+          addPosts(data.results);
+          if (!cursor) {
+            head = Math.max(anchor ?? 0, data.results[0]?.id ?? 0);
+            setNext(current => current === undefined ? nextCursor(data.next) : current);
+          }
+          cursor = nextCursor(data.next);
+          if (anchor === null || data.results.some(post => post.id <= anchor)) break;
+        } while (cursor && !controller.signal.aborted);
+        const removed = await findRemoved('/api/posts/presence/', previousIds, controller.signal);
+        if (!controller.signal.aborted) {
+          if (removed.length) removePosts(removed);
+          syncedHead.current = head;
+          setError('');
+        }
+      } catch {
+        if (!controller.signal.aborted) setError('Could not refresh the public wall.');
+      }
     }
-  }, [lastMessage]);
+
+    // Fetch before the socket connects, then catch up after a connection opens.
+    refresh();
+    return () => controller.abort();
+  }, [connectionCount, addPosts, removePosts]);
+
+  async function loadMore() {
+    setLoadingMore(true);
+    try {
+      const { data } = await api.get('/api/posts/', { params: { cursor: next } });
+      addPosts(data.results);
+      setNext(nextCursor(data.next));
+      setError('');
+    } catch {
+      setError('Could not load more opinions. Please try again.');
+    } finally {
+      setLoadingMore(false);
+    }
+  }
 
   return (
-    <div className="container">
-      <h1>Public Wall</h1>
-      <hr className="w-50 ml-0" />
-      <div className="row">
-        {posts.length ? (
-          posts.map(p => <Posts key={p.id} post={p} />)
-        ) : (
-          <p className="well">No posts available</p>
+    <section aria-labelledby="wall-title">
+      <header className="app-page-header">
+        <h1 id="wall-title">Public Wall</h1>
+        <p>Read and respond to anonymous opinions from the community.</p>
+      </header>
+      <div className="post-feed">
+        {posts.map(post => <PostCard key={post.id} post={post} />)}
+        {error && <p className="app-surface post-empty" role="status">{error}</p>}
+        {!posts.length && !error && (
+          <p className="app-surface post-empty">{next === undefined ? 'Loading opinions…' : 'No opinions have been posted yet.'}</p>
+        )}
+        {next && (
+          <div>
+            <button className="app-primary" onClick={loadMore} disabled={loadingMore}>
+              {loadingMore ? 'Loading…' : 'Load more opinions'}
+            </button>
+          </div>
         )}
       </div>
-    </div>
+    </section>
   );
-};
-
-export default AllPosts;
+}

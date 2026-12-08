@@ -1,62 +1,168 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useCallback, useEffect, useMemo } from 'react';
 import Swal from 'sweetalert2';
 import useWebSocket from 'react-use-websocket';
-import api from '../../api/axios';
+import api, { websocketUrl } from '../../api/axios';
 import './PostCardReply.css';
+import ReportContent from './ReportContent';
+import { findRemoved, nextCursor, schedulePresenceCheck } from './contentSync';
+
+function mergeComments(existing, incoming) {
+    const comments = [...existing];
+    for (const comment of incoming) {
+        let start = 0;
+        let end = comments.length;
+        while (start < end) {
+            const middle = Math.floor((start + end) / 2);
+            if (comments[middle].id > comment.id) start = middle + 1;
+            else end = middle;
+        }
+        comments.splice(start, comments[start]?.id === comment.id ? 1 : 0, comment);
+    }
+    return comments;
+}
+
+function buildCommentTree(comments) {
+    const nodes = new Map(comments.map(comment => [comment.id, { ...comment, replies: [] }]));
+    const roots = [];
+    for (const node of nodes.values()) {
+        const parent = node.parent < node.id ? nodes.get(node.parent) : null;
+        if (parent) parent.replies.push(node);
+        else roots.push(node);
+    }
+    return roots;
+}
+
+function CommentItem({ comment, img, onReply, isNested = false }) {
+    return (
+        <div className={`pc-comment-item${isNested ? ' nested' : ''}`}>
+            <img className="pc-comment-avatar" src={img} alt="" />
+            <div className="pc-comment-body">
+                <div className="pc-bubble">{comment.comment_content}</div>
+                <div className="pc-comment-meta">
+                    {!isNested && comment.parent == null && (
+                        <button type="button" className="pc-reply-link" onClick={() => onReply(comment.id)}>
+                            Reply
+                        </button>
+                    )}
+                    <ReportContent postId={comment.post} commentId={comment.id} />
+                </div>
+                {comment.replies.length > 0 && (
+                    <div className="pc-nested-replies">
+                        {comment.replies.map(reply => (
+                            <CommentItem key={reply.id} comment={reply} img={img} onReply={onReply} isNested />
+                        ))}
+                    </div>
+                )}
+            </div>
+        </div>
+    );
+}
 
 const PostCardReply = ({ id, img }) => {
     const textAreaRef = useRef(null);
     const [textAreaVal, setTextAreaVal] = useState("");
-    const [replies, setReplies] = useState([]);
+    const [comments, setComments] = useState([]);
+    const replies = useMemo(() => buildCommentTree(comments), [comments]);
     const [replyingTo, setReplyingTo] = useState(null);
-    const [loading, setLoading] = useState(true);
+    const [loading, setLoading] = useState(false);
     const [error, setError] = useState(null);
     const [showInput, setInput] = useState(false);
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [showHideReply, setShowHideReply] = useState(false);
+    const [connectionCount, setConnectionCount] = useState(0);
 
-    // 1. Fetch existing comments on mount
+    const [next, setNext] = useState();
+    const [loadingMore, setLoadingMore] = useState(false);
+    const syncedHead = useRef(null);
+    const loadedIds = useRef([]);
+    const deleted = useRef(new Set());
+    loadedIds.current = comments.map(comment => comment.id);
+
+    const addComments = useCallback((incoming) => {
+        setComments(current => mergeComments(current, incoming.filter(comment => !deleted.current.has(comment.id))));
+    }, []);
+
+    const removeComments = useCallback((ids) => {
+        ids.forEach(commentId => deleted.current.add(commentId));
+        setComments(current => current.filter(comment => !deleted.current.has(comment.id)));
+    }, []);
+
     useEffect(() => {
-        const fetchComments = async () => {
-            try {
-                const response = await api.get(`/api/comments/${id}/`);
-                const comments = response.data.comments || [];
-                setReplies(comments);
-                if (comments.length > 0) setShowHideReply(true);
-            } catch (err) {
-                setError(err.message);
-            } finally {
-                setLoading(false);
-            }
-        };
-        fetchComments();
-    }, [id]);
+        if (showHideReply) {
+            return schedulePresenceCheck(`/api/comments/${id}/presence/`, loadedIds, removeComments);
+        }
+    }, [id, showHideReply, removeComments]);
 
-    // 2. WebSocket — receive new comments in real time
-    const WS_URL = `${window.location.protocol === 'https:' ? 'wss' : 'ws'}://${window.location.hostname}:8000/ws/post/${id}/`;
-
-    useWebSocket(WS_URL, {
-        onMessage: (event) => {
-            const data = JSON.parse(event.data);
-            if (data.parent) {
-                // Nested reply — attach under parent comment
-                setReplies(prev => prev.map(c =>
-                    c.id === data.parent
-                        ? { ...c, replies: [data, ...(c.replies || [])] }
-                        : c
-                ));
-            } else {
-                // Top-level comment
-                setReplies(prev => {
-                    const alreadyExists = prev.some(r => r.id === data.id);
-                    if (alreadyExists) return prev;
-                    return [data, ...prev];
-                });
-            }
-            setShowHideReply(true);
+    useWebSocket(websocketUrl(`/ws/post/${id}/`), {
+        onMessage: ({ data }) => {
+            const comment = JSON.parse(data);
+            if (comment.deleted_id !== undefined) removeComments([comment.deleted_id]);
+            else addComments([comment]);
         },
         shouldReconnect: () => true,
-    });
+        onOpen: () => setConnectionCount(count => count + 1),
+    }, showHideReply);
+
+    useEffect(() => {
+        if (!showHideReply) return;
+        const controller = new AbortController();
+        const { signal } = controller;
+        const anchor = syncedHead.current;
+        const previousIds = loadedIds.current;
+        setLoading(true);
+        setError(null);
+
+        async function refresh() {
+            let cursor;
+            let head = anchor;
+            try {
+                do {
+                    const { data } = await api.get(`/api/comments/${id}/`, { params: { cursor }, signal });
+                    if (signal.aborted) return;
+                    addComments(data.results);
+                    if (!cursor) {
+                        head = Math.max(anchor ?? 0, data.results[0]?.id ?? 0);
+                        setNext(current => current === undefined ? nextCursor(data.next) : current);
+                    }
+                    cursor = nextCursor(data.next);
+                    if (anchor === null || data.results.some(comment => comment.id <= anchor)) break;
+                } while (cursor);
+                const removed = await findRemoved(`/api/comments/${id}/presence/`, previousIds, signal);
+                if (signal.aborted) return;
+                if (removed.length) removeComments(removed);
+                syncedHead.current = head;
+            } catch {
+                if (!signal.aborted) setError('Could not refresh comments.');
+            } finally {
+                if (!signal.aborted) setLoading(false);
+            }
+        }
+
+        refresh();
+        return () => controller.abort();
+    }, [id, showHideReply, connectionCount, addComments, removeComments]);
+
+    async function loadMore() {
+        setLoadingMore(true);
+        setError(null);
+        try {
+            const { data } = await api.get(`/api/comments/${id}/`, { params: { cursor: next } });
+            addComments(data.results);
+            setNext(nextCursor(data.next));
+        } catch {
+            setError('Could not load more comments.');
+        } finally {
+            setLoadingMore(false);
+        }
+    }
+
+    useEffect(() => {
+        if (deleted.current.has(replyingTo)) {
+            setReplyingTo(null);
+            setTextAreaVal('');
+            setInput(false);
+        }
+    }, [comments, replyingTo]);
 
     // 3. Auto-resize textarea
     useEffect(() => {
@@ -72,32 +178,18 @@ const PostCardReply = ({ id, img }) => {
         setReplyingTo(null);
     };
 
-    // 4. Submit — moderation check then POST; WebSocket handles state update
     const handleReply = async (parentId = null) => {
-        if (!textAreaVal.trim()) return;
+        if (!textAreaVal.trim() || isSubmitting || deleted.current.has(parentId)) return;
         setIsSubmitting(true);
         try {
-            const moderationResponse = await api.post('/genai/post/checker/', {
-                content: textAreaVal.trim()
-            });
-            const moderationResult = moderationResponse.data;
-            if (!moderationResult.data.accepted) {
-                Swal.fire({
-                    title: 'Reply Rejected',
-                    text: 'Your reply contains inappropriate content and cannot be posted.',
-                    icon: 'error',
-                    confirmButtonText: 'OK'
-                });
-                return;
-            }
-
-            await api.post('/api/comments/add/', {
+            const { data } = await api.post('/api/comments/add/', {
                 comment_content: textAreaVal,
                 post: id,
                 parent: parentId
             });
 
-            // Clear input — WebSocket onMessage will update replies state
+            addComments([data]);
+            setShowHideReply(true);
             setTextAreaVal('');
             setInput(false);
             setReplyingTo(null);
@@ -112,8 +204,8 @@ const PostCardReply = ({ id, img }) => {
         } catch (err) {
             console.error('Error:', err);
             Swal.fire({
-                title: 'Error!',
-                text: 'There was an error posting your reply.',
+                title: err.response?.data?.code === 'content_rejected' ? 'Comment rejected' : 'Could not post comment',
+                text: err.response?.data?.message || err.response?.data?.parent?.[0] || err.response?.data?.detail || 'Please try again.',
                 icon: 'error',
                 confirmButtonText: 'OK'
             });
@@ -122,46 +214,12 @@ const PostCardReply = ({ id, img }) => {
         }
     };
 
-    // 5. Comment item — recursive for nested replies
-    const CommentItem = ({ comment, isNested = false }) => (
-        <div className={`pc-comment-item${isNested ? ' nested' : ''}`}>
-            <img className="pc-comment-avatar" src={img} alt="avatar" />
-            <div className="pc-comment-body">
-                <div className="pc-bubble">{comment.comment_content}</div>
-                {!isNested && (
-                    <div className="pc-comment-meta">
-                        <button
-                            className="pc-reply-link"
-                            onClick={() => {
-                                setReplyingTo(comment.id);
-                                setInput(true);
-                                setTextAreaVal('');
-                                setTimeout(() => textAreaRef.current?.focus(), 50);
-                            }}
-                        >
-                            Reply
-                        </button>
-                    </div>
-                )}
-                {comment.replies && comment.replies.length > 0 && (
-                    <div className="pc-nested-replies">
-                        {comment.replies.map(nestedReply => (
-                            <CommentItem key={nestedReply.id} comment={nestedReply} isNested={true} />
-                        ))}
-                    </div>
-                )}
-            </div>
-        </div>
-    );
-
-    if (loading) return (
-        <div className="pc-loading">
-            <span className="pc-spinner" style={{ borderColor: '#ddd', borderTopColor: '#1877f2' }} />
-            Loading comments…
-        </div>
-    );
-
-    if (error) return <div className="pc-error">⚠ Error loading comments: {error}</div>;
+    function beginReply(commentId) {
+        setReplyingTo(commentId);
+        setInput(true);
+        setTextAreaVal('');
+        setTimeout(() => textAreaRef.current?.focus(), 50);
+    }
 
     return (
         <div className="pc-reply-root">
@@ -172,6 +230,7 @@ const PostCardReply = ({ id, img }) => {
                     className="pc-comment-btn"
                     onClick={() => {
                         setInput(prev => !prev);
+                        if (!showInput) setShowHideReply(true);
                         setReplyingTo(null);
                     }}
                 >
@@ -220,6 +279,7 @@ const PostCardReply = ({ id, img }) => {
                                 }
                             }}
                             rows={1}
+                            maxLength={1000}
                             ref={textAreaRef}
                             disabled={isSubmitting}
                         />
@@ -256,10 +316,10 @@ const PostCardReply = ({ id, img }) => {
 
             {/* Comments list */}
             <div className="pc-comments-section">
-                {replies.length > 0 && (
                     <button
                         className="pc-view-btn"
                         onClick={() => setShowHideReply(val => !val)}
+                        aria-expanded={showHideReply}
                     >
                         <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
                             {showHideReply
@@ -267,15 +327,21 @@ const PostCardReply = ({ id, img }) => {
                                 : <polyline points="6 9 12 15 18 9" />
                             }
                         </svg>
-                        {replies.length} {replies.length === 1 ? 'comment' : 'comments'}
+                        {showHideReply ? 'Hide comments' : 'View comments'}
                     </button>
-                )}
 
                 {replies.length > 0 && showHideReply && replies.map((reply) => (
-                    <CommentItem key={reply.id} comment={reply} />
+                    <CommentItem key={reply.id} comment={reply} img={img} onReply={beginReply} />
                 ))}
 
-                {replies.length === 0 && !loading && (
+                {showHideReply && next && (
+                    <button type="button" className="pc-view-btn" onClick={loadMore} disabled={loadingMore || loading}>
+                        {loadingMore ? 'Loading…' : 'Load older comments'}
+                    </button>
+                )}
+                {showHideReply && loading && <div className="pc-loading" role="status">Loading comments…</div>}
+                {showHideReply && error && <div className="pc-error" role="status">{error}</div>}
+                {showHideReply && replies.length === 0 && !loading && !error && (
                     <div className="pc-no-comments">No comments yet</div>
                 )}
             </div>

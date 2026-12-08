@@ -1,1 +1,84 @@
+:root {
+  --app-bg: #f5f5ef;
+  --app-surface: #fff;
+  --app-text: #202922;
+  --app-muted: #546157;
+  --app-border: #dce2d8;
+  --app-accent: #275842;
+  --app-accent-hover: #194632;
+  --app-tint: #eaf2e9;
+  --app-radius: 16px;
+  --app-width: 52rem;
+  --app-gutter: clamp(1rem, 4vw, 2rem);
+  --app-shadow: 0 3px 12px rgba(32, 41, 34, .045);
+}
 
+.app-shell {
+  background: var(--app-bg);
+  color: var(--app-text);
+  min-height: 100vh;
+  font-family: 'Segoe UI', system-ui, sans-serif;
+}
+
+.app-main {
+  width: min(100%, var(--app-width));
+  margin-inline: auto;
+  padding: clamp(2rem, 6vw, 4rem) var(--app-gutter) 4rem;
+}
+
+.app-page-header {
+  margin-bottom: clamp(1.25rem, 4vw, 2rem);
+}
+
+.app-page-header h1 {
+  margin: 0;
+  font-size: clamp(2rem, 6vw, 3.25rem);
+  font-weight: 750;
+  letter-spacing: -.05em;
+  line-height: 1.08;
+}
+
+.app-page-header p {
+  max-width: 38rem;
+  margin: .7rem 0 0;
+  color: var(--app-muted);
+  line-height: 1.65;
+}
+
+.app-surface {
+  background: var(--app-surface);
+  border: 1px solid var(--app-border);
+  border-radius: var(--app-radius);
+  box-shadow: var(--app-shadow);
+}
+
+.app-primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: .45rem;
+  padding: .6rem 1rem;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  background: var(--app-accent);
+  color: white;
+  font-weight: 650;
+  text-decoration: none;
+}
+
+.app-primary:hover:not(:disabled) {
+  background: var(--app-accent-hover);
+  color: white;
+  text-decoration: none;
+}
+
+.app-primary:disabled {
+  background: var(--app-tint);
+  color: var(--app-muted);
+  cursor: not-allowed;
+}
+
+.app-shell :focus-visible {
+  outline: 2px solid var(--app-accent);
+  outline-offset: 3px;
+}

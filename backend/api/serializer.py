@@ -1,49 +1,48 @@
 from rest_framework import serializers
-from api.models import Post, Comment
 
-class CommentDetailSerializer(serializers.ModelSerializer):
-    replies = serializers.SerializerMethodField()
+from api.models import Comment, Post
 
-    class Meta:
-        model = Comment
-        fields = ['id', 'post', 'parent', 'comment_content', 'created_at', 'replies']
-        read_only_fields = ('id', 'created_at')
-
-    def get_replies(self, obj):
-        if obj.replies.exists():
-            return CommentDetailSerializer(obj.replies.all(), many=True).data
-        return []
-
-# class CommentListSerializer(serializers.Serializer):
-#     post=serializers.IntegerField()
-#     comments = CommentDetailSerializer(many=True, read_only=True)
-    
-#     class Meta:
-#         model = Post
-#         fields = ['id', 'post_content', 'created_at', 'comments']
 
 class PostSerializer(serializers.ModelSerializer):
+    post_content = serializers.CharField(max_length=350)
+
     class Meta:
         model = Post
-        fields = ['id','post_content','created_at']
-        read_only_fields=["id","created_at"]
+        fields = ["id", "post_content", "created_at"]
+        read_only_fields = ("id", "created_at")
 
-    def validate_post_content(self, value):
-        if len(value) == 0:
-            raise serializers.ValidationError("Post content can not be empty")
-        if len(value) > 350:
-            raise serializers.ValidationError("Post content length exceed")
-        return value
 
 class CommentCreateSerializer(serializers.ModelSerializer):
+    comment_content = serializers.CharField(max_length=1000)
+
     class Meta:
         model = Comment
-        fields = ['id', 'post', 'parent', 'comment_content', 'created_at']
-        read_only_fields = ('id', 'created_at')
+        fields = ["id", "post", "parent", "comment_content", "created_at"]
+        read_only_fields = ("id", "created_at")
 
-class CommentListSerializer(serializers.Serializer):
-    post = serializers.IntegerField(source='id')  # Use source to get the post ID
-    comments = CommentDetailSerializer(many=True, source='comment_set')  # Use the reverse relation
-    
-    class Meta:
-        fields = ['post', 'comments']
+    def validate(self, attrs):
+        parent = attrs.get("parent")
+        if parent is not None:
+            if parent.post_id != attrs["post"].pk:
+                raise serializers.ValidationError({"parent": "Choose a comment on this post."})
+            if parent.parent_id is not None:
+                raise serializers.ValidationError({"parent": "Replies can only be added to top-level comments."})
+        return attrs
+
+
+class PostSubmissionSerializer(PostSerializer):
+    submission_id = serializers.UUIDField(write_only=True, required=False)
+
+    class Meta(PostSerializer.Meta):
+        fields = [*PostSerializer.Meta.fields, "submission_id"]
+
+
+class ContentReportSerializer(serializers.Serializer):
+    reason = serializers.CharField(max_length=500)
+    comment_id = serializers.IntegerField(min_value=1, required=False)
+
+
+class ContentPresenceSerializer(serializers.Serializer):
+    ids = serializers.ListField(
+        child=serializers.IntegerField(min_value=1), max_length=100,
+    )

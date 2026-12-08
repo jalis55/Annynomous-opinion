@@ -1,15 +1,17 @@
 import React, { useState } from 'react';
 
+export const ACCEPTED_RULES_KEY = 'acceptedSiteRules2026-12-08';
+
 const content = {
     en: {
         lang: 'EN',
         altLang: 'বাংলা',
         title: 'Site Rules',
-        updated: '(last updated 2025-11-12)',
+        updated: '(last updated 2026-12-08)',
         rules: [
             {
-                heading: '100% Anonymous.',
-                body: 'Never post anything that could identify you or anyone else (names, addresses, phone numbers, e-mail, social handles, photos, etc.).'
+                heading: 'Publicly anonymous.',
+                body: 'Never post anything that could identify you or anyone else (names, addresses, phone numbers, e-mail, social handles, photos, etc.). Your submission text goes to Groq for moderation. We temporarily use an identifier derived from your IP address to limit submissions.'
             },
             {
                 heading: 'Be respectful.',
@@ -33,11 +35,7 @@ const content = {
             },
             {
                 heading: 'Report abuse.',
-                body: 'Use the "⚠️ Report" link under every post. After three validated violations from the same source we will permanently ban it.'
-            },
-            {
-                heading: 'Copyright (DMCA).',
-                body: 'If your copyrighted work appears here without permission, e-mail a DMCA notice to dmca@YOURDOMAIN.com. We will act expeditiously.'
+                body: 'Use Report opinion or Report comment to send the content to a moderator for review. Use the same option for copyright concerns.'
             },
             {
                 heading: 'Age.',
@@ -52,10 +50,6 @@ const content = {
                 body: 'We may update these rules at any time; continued use means you accept the new version.'
             },
             {
-                heading: 'Governing law.',
-                body: 'These terms are governed by the laws of YOUR-STATE/COUNTRY; disputes go to courts in YOUR-CITY.'
-            },
-            {
                 heading: 'Acceptance.',
                 body: 'By using this application you confirm that you have read, understood, and agreed to these rules.'
             },
@@ -67,11 +61,11 @@ const content = {
         lang: 'বাংলা',
         altLang: 'EN',
         title: 'সাইটের নিয়মাবলী',
-        updated: '(সর্বশেষ আপডেট: ২০২৫-১১-১২)',
+        updated: '(সর্বশেষ আপডেট: ২০২৬-১২-০৮)',
         rules: [
             {
-                heading: '১০০% বেনামী।',
-                body: 'কখনো এমন কিছু পোস্ট করবেন না যা আপনাকে বা অন্য কাউকে সনাক্ত করতে পারে (নাম, ঠিকানা, ফোন নম্বর, ইমেইল, সোশ্যাল হ্যান্ডেল, ছবি ইত্যাদি)।'
+                heading: 'প্রকাশ্যে পরিচয় গোপন।',
+                body: 'কখনো এমন কিছু পোস্ট করবেন না যা আপনাকে বা অন্য কাউকে সনাক্ত করতে পারে (নাম, ঠিকানা, ফোন নম্বর, ইমেইল, সোশ্যাল হ্যান্ডেল, ছবি ইত্যাদি)। মডারেশনের জন্য আপনার লেখা Groq-তে পাঠানো হয়। পোস্টের সংখ্যা সীমিত করতে আমরা সাময়িকভাবে আপনার আইপি ঠিকানা থেকে তৈরি একটি শনাক্তকারী ব্যবহার করি।'
             },
             {
                 heading: 'সম্মানজনক আচরণ করুন।',
@@ -95,11 +89,7 @@ const content = {
             },
             {
                 heading: 'অপব্যবহার রিপোর্ট করুন।',
-                body: 'প্রতিটি পোস্টের নিচে "⚠️ রিপোর্ট" লিঙ্ক ব্যবহার করুন। একই উৎস থেকে তিনটি যাচাইকৃত লঙ্ঘনের পরে আমরা স্থায়ীভাবে নিষিদ্ধ করব।'
-            },
-            {
-                heading: 'কপিরাইট (DMCA)।',
-                body: 'যদি আপনার কপিরাইটযুক্ত কাজ এখানে অনুমতি ছাড়া প্রকাশিত হয়, তাহলে dmca@YOURDOMAIN.com-এ একটি DMCA নোটিশ পাঠান। আমরা দ্রুত ব্যবস্থা নেব।'
+                body: 'মডারেটরের কাছে পাঠাতে পোস্ট বা মন্তব্যের রিপোর্ট বোতাম ব্যবহার করুন। কপিরাইটের অভিযোগও একইভাবে জানান।'
             },
             {
                 heading: 'বয়স।',
@@ -112,10 +102,6 @@ const content = {
             {
                 heading: 'পরিবর্তন।',
                 body: 'আমরা যেকোনো সময় এই নিয়মগুলি আপডেট করতে পারি; অব্যাহত ব্যবহার মানে আপনি নতুন সংস্করণ গ্রহণ করেছেন।'
-            },
-            {
-                heading: 'প্রযোজ্য আইন।',
-                body: 'এই শর্তাবলী YOUR-STATE/COUNTRY-এর আইন দ্বারা পরিচালিত; বিরোধ YOUR-CITY-এর আদালতে নিষ্পত্তি হবে।'
             },
             {
                 heading: 'গ্রহণযোগ্যতা।',
@@ -134,7 +120,7 @@ const AgreementModal = ({ setShowTerms }) => {
     const t = content[lang];
 
     const handleAgreeButtonClick = () => {
-        localStorage.setItem('hasAgreedToTerms', 'true');
+        localStorage.setItem(ACCEPTED_RULES_KEY, 'true');
         setShowTerms(false);
     };
 

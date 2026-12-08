@@ -4,6 +4,7 @@ from django.utils import timezone
 # Create your models here.
 class Post(models.Model):
     post_content=models.TextField()
+    moderation_job_id = models.UUIDField(null=True, unique=True, editable=False)
     created_at = models.DateTimeField(auto_now_add=True)
 
     def __str__(self) -> str:
@@ -17,3 +18,10 @@ class Comment(models.Model):
 
     def __str__(self) -> str:
         return f"Comment {self.id} on Post {self.post.id}"
+
+class ContentReport(models.Model):
+    post = models.ForeignKey(Post, on_delete=models.CASCADE)
+    comment = models.ForeignKey(Comment, on_delete=models.CASCADE, null=True, blank=True)
+    reason = models.CharField(max_length=500)
+    created_at = models.DateTimeField(auto_now_add=True)
+    reviewed = models.BooleanField(default=False)

@@ -1,14 +1,6 @@
 from groq import Groq
-import json, os
-from dotenv import load_dotenv
-
-load_dotenv()
-
-API_KEY = os.getenv("GENAI_API_KEY")
-
-client = Groq(api_key=API_KEY)
-
-
+import json
+import os
 
 SYSTEM_PROMPT = """
 You are a content-moderation classifier.
@@ -52,9 +44,19 @@ Now classify only the next user message.
 """
 
 
+class InvalidModerationResponse(Exception):
+    pass
+
+
 def check_content(content):
+    api_key = os.getenv("GROQ_API_KEY")
+    if not api_key:
+        return None
+
+    client = Groq(api_key=api_key, timeout=10, max_retries=0)
     completion = client.chat.completions.create(
-        model="moonshotai/kimi-k2-instruct-0905",
+        model=os.getenv("GROQ_MODERATION_MODEL", "openai/gpt-oss-20b"),
+        response_format={"type": "json_object"},
         temperature=0,
         max_tokens=4096,
         messages=[
@@ -63,7 +65,15 @@ def check_content(content):
         ]
     )
     try:
-        return json.loads(completion.choices[0].message.content.strip())
-    except Exception as e:
-        # fail-safe: treat parse error as rejected
-        return {"accepted": 0, "sentiment": "negative"}
+        result = json.loads(completion.choices[0].message.content)
+    except (IndexError, TypeError, json.JSONDecodeError):
+        raise InvalidModerationResponse from None
+
+    if (
+        not isinstance(result, dict)
+        or type(result.get("accepted")) is not int
+        or result["accepted"] not in (0, 1)
+        or result.get("sentiment") not in ("positive", "mixed", "negative")
+    ):
+        raise InvalidModerationResponse
+    return result

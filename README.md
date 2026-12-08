@@ -1,12 +1,12 @@
 # 🕵️ Anonymous Opinion
 
-A real-time, fully anonymous opinion-sharing platform where employees can share workplace stories without revealing their identity. Posts are moderated by AI before publishing, and all new posts and replies appear instantly via WebSockets.
+A real-time opinion-sharing platform where employees can share workplace stories without attaching a public profile. Posts are queued for AI moderation before publishing, and all new posts and replies appear instantly via WebSockets.
 
 ---
 
 ## ✨ Features
 
-- 🔒 **Fully anonymous** — no accounts, no login, no tracking
+- 🔒 **Publicly anonymous** — no accounts or public profiles. Submission rate limits use a temporary identifier derived from the client IP address. Groq receives submission text for moderation, including text that is never published.
 - ⚡ **Real-time feed** — new posts appear instantly via WebSocket (Django Channels)
 - 💬 **Real-time replies** — comments on each post broadcast live to all viewers
 - 🤖 **AI content moderation** — Groq LLM checks every post for hate, threats, spam, and personal info before publishing
@@ -22,7 +22,7 @@ A real-time, fully anonymous opinion-sharing platform where employees can share 
 | Frontend | React, react-use-websocket, Bootstrap, SweetAlert2 |
 | Backend | Django 5, Django REST Framework |
 | Real-time | Django Channels 4, Daphne, Redis |
-| AI Moderation | Groq SDK (`moonshotai/kimi-k2-instruct`) |
+| AI Moderation | Groq SDK (`openai/gpt-oss-20b`) |
 | Database | SQLite (dev) / PostgreSQL (prod) |
 
 ---
@@ -75,7 +75,7 @@ Anonymous-opinion/
 
 - Python 3.11+
 - Node.js 18+
-- Redis (running on `localhost:6379`)
+- Access to the configured Redis server
 
 ### 1. Clone the Repository
 
@@ -98,13 +98,13 @@ pip install -r requirements.txt
 
 # Configure environment variables
 cp .env.example .env
-# ✏️  Open .env and paste your real Groq API key
+# Add a Groq API key to .env to enable posting and replies
 
 # Run migrations
 python manage.py migrate
 
 # Start the development server
-python manage.py runserver
+daphne -b 127.0.0.1 -p 8000 core.asgi:application
 ```
 
 > The backend runs at **http://127.0.0.1:8000**
@@ -113,23 +113,36 @@ python manage.py runserver
 
 ```bash
 cd frontend
-npm install
+npm ci
 npm start
 ```
 
 > The frontend runs at **http://localhost:3000**
 
-### 4. Start Redis
+### 4. Start the moderation worker
 
-Redis is required for Django Channels to broadcast WebSocket messages.
+In a separate terminal, activate the backend virtual environment and run:
 
 ```bash
-# macOS / Linux
-redis-server
-
-# Docker
-docker run -p 6379:6379 redis
+cd backend
+python manage.py run_post_worker
 ```
+
+Submitting a post returns immediately. The form shows that the review is pending, then displays the approval, rejection, or failure. Approved posts appear on the public wall.
+
+### Redis and database settings
+
+The local backend defaults to SQLite and uses the Redis host configured in `backend/.env.example`. If your provider supplies a connection URL with a different port, TLS, or credentials, set `REDIS_URL` in `backend/.env` to that URL. Use `redis://127.0.0.1:6379/0` for a local Redis instance, or set `REDIS_URL=` to use an in-memory channel layer for WebSocket-only development. The moderation queue requires Redis.
+
+To use PostgreSQL, set `POSTGRES_DB`, `POSTGRES_USER`, and `POSTGRES_PASSWORD`. Set `POSTGRES_HOST` and `POSTGRES_PORT` if they differ from `localhost` and `5432`.
+
+### Production deployment
+
+Serve the React build and Django from the same public HTTPS origin. Route `/api/`, `/genai/`, and `/ws/` to Daphne, forwarding WebSocket upgrade headers and preserving the public host. Serve the React build for other frontend routes. React's development server proxies these same API and WebSocket paths to local Daphne.
+
+Set `DJANGO_DEBUG=0`, set a unique `DJANGO_SECRET_KEY`, and list the public hostname in `DJANGO_ALLOWED_HOSTS`. CORS is closed by default. Set `DJANGO_CORS_ALLOWED_ORIGINS` and `DJANGO_CSRF_TRUSTED_ORIGINS` only if you need trusted cross-origin access. If an isolated TLS-terminating proxy overwrites the relevant forwarding headers, set `DJANGO_TRUST_PROXY_HTTPS=1` and set `DJANGO_NUM_PROXIES` to the number of trusted proxies so submission throttling can identify clients accurately. Rotate any credentials previously used from the old settings before deployment.
+
+Provision PostgreSQL for production and configure its `POSTGRES_*` settings for the web and worker processes. Run migrations against that database. Configure the same Redis service for both processes using `REDIS_URL`.
 
 ---
 
@@ -137,11 +150,12 @@ docker run -p 6379:6379 redis
 
 | Method | Endpoint | Description |
 |--------|----------|-------------|
-| `GET` | `/api/posts/` | List all posts |
-| `POST` | `/api/posts/` | Create a new post |
-| `GET` | `/api/post/comments/<id>/` | Get comments for a post |
-| `POST` | `/api/comments/add/` | Add a comment |
-| `POST` | `/api/genai/check/` | AI content moderation check |
+| `GET` | `/api/posts/` | List up to 20 posts, with a cursor in `next` |
+| `POST` | `/api/posts/` | Queue a post for moderation and return a submission ID |
+| `GET` | `/api/posts/submissions/<uuid>/` | Check the moderation result |
+| `GET` | `/api/comments/<id>/` | Get comments for a post |
+| `POST` | `/api/comments/add/` | Moderate and add a comment or one-level reply |
+| `POST` | `/genai/post/checker/` | AI content moderation check |
 
 ## 🔌 WebSocket Endpoints
 
@@ -157,7 +171,9 @@ docker run -p 6379:6379 redis
 Copy `backend/.env.example` to `backend/.env` and fill in the values:
 
 ```env
-GENAI_API_KEY="your_groq_api_key_here"
+DJANGO_DEBUG=1
+REDIS_URL=redis://127.0.0.1:6379/0
+GROQ_API_KEY=
 ```
 
 > **🔴 Important:** Never commit your `.env` file. It is listed in `.gitignore`.  
@@ -167,7 +183,7 @@ GENAI_API_KEY="your_groq_api_key_here"
 
 ## 🤖 AI Content Moderation
 
-Before a post is published, the frontend sends the content to the `/api/genai/check/` endpoint. The Groq LLM (`moonshotai/kimi-k2-instruct`) evaluates it against these rules:
+The moderation worker checks posts before publishing them. Readers can report an opinion or comment from the public wall. Staff review Content Reports in Django admin and can remove the linked content. The comment write endpoint checks comments and replies before saving them. The preview endpoint is also available at `/genai/post/checker/`. The Groq LLM (`openai/gpt-oss-20b`) evaluates it against these rules:
 
 | Rule | Description |
 |------|-------------|

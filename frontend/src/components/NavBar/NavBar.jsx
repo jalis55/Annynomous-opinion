@@ -1,59 +1,24 @@
-import React, { useEffect, useRef } from 'react';
-import { Link } from 'react-router-dom';
+import React from 'react';
+import { Link, NavLink } from 'react-router-dom';
 import './Navbar.css';
-import Leads from '../../images/logo.webp';
+import logo from '../../images/logo.webp';
 
-const NavBar = () => {
-  const navRef = useRef(null);
-
-  const handleClickOutside = (event) => {
-    if (navRef.current && !navRef.current.contains(event.target)) {
-      const navbarToggler = document.querySelector('.navbar-toggler');
-      const navbarCollapse = document.querySelector('.navbar-collapse');
-      if (navbarToggler && navbarCollapse && navbarCollapse.classList.contains('show')) {
-        navbarToggler.click();
-      }
-    }
-  };
-
-  useEffect(() => {
-    document.addEventListener('mousedown', handleClickOutside);
-    return () => {
-      document.removeEventListener('mousedown', handleClickOutside);
-    };
-  }, []);
-
+export default function NavBar() {
   return (
-    <div ref={navRef}>
-      <nav className="navbar navbar-expand-lg navbar-custom">
-        <div className="container">
-          <Link to="/" className="navbar-brand">
-            <img src={Leads} alt="Logo" className="navbar-logo" /><b>UnSaid</b>
-          </Link>
-          <button
-            className="navbar-toggler"
-            type="button"
-            data-toggle="collapse"
-            data-target="#navbarNav"
-            aria-controls="navbarNav"
-            aria-expanded="false"
-            aria-label="Toggle navigation"
-          >
-            <span className="navbar-toggler-icon"></span>
-            <span className="navbar-toggler-icon"></span>
-            <span className="navbar-toggler-icon"></span>
-          </button>
-          <div className="collapse navbar-collapse" id="navbarNav">
-            <div className="navbar-nav ml-auto">
-              <Link to="/" className="btn">Home</Link>
-              <Link to="/create-post" className="btn">Post</Link>
-              <Link to="/aboutus" className="btn">About Us</Link>
-            </div>
-          </div>
-        </div>
-      </nav>
-    </div>
+    <header className="site-header">
+      <div className="site-header-inner">
+        <Link to="/" className="site-brand">
+          <img src={logo} alt="" />
+          UnSaid
+        </Link>
+        <nav className="site-nav" aria-label="Main navigation">
+          <NavLink to="/" end>Public Wall</NavLink>
+          <NavLink to="/aboutus">About</NavLink>
+          <NavLink to="/create-post" className="app-primary">
+            <span aria-hidden="true">+</span> New opinion
+          </NavLink>
+        </nav>
+      </div>
+    </header>
   );
-};
-
-export default NavBar;
+}
